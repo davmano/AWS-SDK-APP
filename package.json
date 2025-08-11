@@ -1,0 +1,19 @@
+{
+  "name": "hello-world-ecs-app",
+  "version": "1.0.0",
+  "description": "Hello World containerized app for ECS Fargate",
+  "main": "app.js",
+  "scripts": {
+    "start": "node app.js",
+    "dev": "nodemon app.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2"
+  },
+  "devDependencies": {
+    "nodemon": "^3.0.1"
+  },
+  "keywords": ["hello-world", "docker", "ecs", "fargate"],
+  "author": "Devin AI",
+  "license": "MIT"
+}
