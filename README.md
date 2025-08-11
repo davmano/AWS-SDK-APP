@@ -2,6 +2,10 @@
 
 A containerized Hello World application deployed to AWS ECS Fargate using TypeScript CDK and Azure DevOps CI/CD.
 
+## 🚀 **Deployment Status: LIVE**
+
+**Application URL:** http://hello-world-alb-1768825931.us-east-1.elb.amazonaws.com
+
 ## Architecture
 
 - **Application**: Node.js Express server serving a simple Hello World page
@@ -18,6 +22,7 @@ A containerized Hello World application deployed to AWS ECS Fargate using TypeSc
 ├── app.js                          # Main Node.js application
 ├── package.json                    # Node.js dependencies
 ├── Dockerfile                      # Container definition
+├── .dockerignore                   # Docker ignore file
 ├── azure-pipelines.yml            # Azure DevOps CI/CD pipeline
 ├── infrastructure/                 # CDK Infrastructure code
 │   ├── bin/app.ts                 # CDK app entry point
@@ -28,141 +33,266 @@ A containerized Hello World application deployed to AWS ECS Fargate using TypeSc
 └── README.md                      # This file
 ```
 
-## Local Development
+## 📋 **Complete Deployment Steps & Commands Used**
 
-### Prerequisites
-- Node.js 18+
-- Docker
-- AWS CLI configured
-- AWS CDK CLI
-
-### Running Locally
-
-1. Install dependencies:
+### 1. AWS Authentication Setup
 ```bash
-npm install
+# Configure AWS credentials
+unset AWS_ACCESS_KEY_ID
+unset AWS_SECRET_ACCESS_KEY
+unset AWS_SESSION_TOKEN
+
+# Verify authentication
+aws sts get-caller-identity --region us-east-1
 ```
 
-2. Build and run Docker container:
+### 2. Project Initialization
 ```bash
-docker build -t hello-world-ecs-app .
-docker run -p 3000:3000 hello-world-ecs-app
+# Create project directory
+mkdir hello-world-ecs-app
+cd hello-world-ecs-app
+
+# Initialize Node.js project
+npm init -y
+npm install express
 ```
 
-3. Access the application at http://localhost:3000
+### 3. Application Development
+Created the following files:
+- `app.js` - Express server with Hello World and health endpoints
+- `package.json` - Node.js dependencies
+- `Dockerfile` - Multi-stage container build
+- `.dockerignore` - Docker ignore patterns
 
-## Infrastructure Deployment
+### 4. Infrastructure Setup (TypeScript CDK)
+```bash
+# Create infrastructure directory
+mkdir infrastructure
+cd infrastructure
 
-### Prerequisites
-- AWS CLI configured with appropriate permissions
-- AWS CDK CLI installed globally
+# Initialize CDK project
+npm init -y
+npm install aws-cdk-lib constructs
+npm install -D typescript @types/node ts-node
 
-### Deploy Infrastructure
+# Install CDK CLI globally
+npm install -g aws-cdk
 
-1. Navigate to infrastructure directory:
+# Create CDK configuration files
+# - cdk.json
+# - tsconfig.json
+# - bin/app.ts
+# - lib/hello-world-ecs-stack.ts
+```
+
+### 5. CDK Bootstrap & Initial Deployment
 ```bash
 cd infrastructure
-npm install
-```
 
-2. Bootstrap CDK (first time only):
-```bash
-export CDK_DEFAULT_ACCOUNT=<your-aws-account-id>
+# Set environment variables
+export CDK_DEFAULT_ACCOUNT=151972243519
 export CDK_DEFAULT_REGION=us-east-1
+
+# Bootstrap CDK (first time setup)
 cdk bootstrap
+
+# Synthesize CloudFormation template
+cdk synth
+
+# Deploy infrastructure (initial attempt - got stuck due to missing Docker image)
+cdk deploy --require-approval never
 ```
 
-3. Deploy the stack:
+### 6. Docker Image Build & ECR Push
 ```bash
-cdk deploy
+# Authenticate with ECR
+aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin 151972243519.dkr.ecr.us-east-1.amazonaws.com
+
+# Build Docker image
+docker build -t hello-world-ecs-app .
+
+# Tag for ECR
+docker tag hello-world-ecs-app:latest 151972243519.dkr.ecr.us-east-1.amazonaws.com/hello-world-ecs-app:latest
+
+# Push to ECR
+docker push 151972243519.dkr.ecr.us-east-1.amazonaws.com/hello-world-ecs-app:latest
 ```
 
-### Infrastructure Components
+### 7. ECS Service Deployment
+```bash
+# Force new deployment with updated image
+aws ecs update-service --cluster hello-world-cluster --service hello-world-service --force-new-deployment --region us-east-1
 
-The CDK stack creates:
-- **VPC**: Custom VPC with public and private subnets
-- **ECR Repository**: For storing Docker images
-- **ECS Cluster**: Fargate cluster for running containers
-- **ECS Service**: Fargate service with 2 tasks for high availability
-- **Application Load Balancer**: For public access and health checks
-- **Security Groups**: Proper network security configuration
-- **CloudWatch Logs**: For application logging
+# Wait for service to stabilize
+aws ecs wait services-stable --cluster hello-world-cluster --services hello-world-service --region us-east-1
+```
 
-## CI/CD Pipeline
+### 8. Final CDK Deployment
+```bash
+cd infrastructure
 
-The Azure DevOps pipeline (`azure-pipelines.yml`) includes:
+# Complete CDK deployment
+export CDK_DEFAULT_ACCOUNT=151972243519
+export CDK_DEFAULT_REGION=us-east-1
+cdk deploy --require-approval never
+```
 
-### Build Stage
-- Install Node.js dependencies
-- Run tests (if available)
-- Build Docker image
-- Push image to ECR
+### 9. Verification & Testing
+```bash
+# Check ECS service status
+aws ecs describe-services --cluster hello-world-cluster --services hello-world-service --region us-east-1
 
-### Deploy Stage
-- Install CDK dependencies
-- Bootstrap CDK environment
-- Deploy infrastructure updates
-- Update ECS service with new image
-- Wait for deployment completion
+# Get load balancer DNS
+aws elbv2 describe-load-balancers --region us-east-1
 
-### Required Service Connections
+# Test application endpoints
+curl -s "http://hello-world-alb-1768825931.us-east-1.elb.amazonaws.com"
+curl -s "http://hello-world-alb-1768825931.us-east-1.elb.amazonaws.com/health"
+```
+
+### 10. Git Repository Setup
+```bash
+# Initialize git repository
+git init
+
+# Create feature branch
+TIMESTAMP=$(date +%s)
+git checkout -b "devin/${TIMESTAMP}-hello-world-ecs-fargate"
+
+# Stage and commit files
+git add app.js package.json Dockerfile .dockerignore README.md .gitignore azure-pipelines.yml
+git add infrastructure/
+git add -f .dockerignore
+git commit -m "Initial commit: Hello World ECS Fargate app with TypeScript CDK"
+
+# Add remote repository
+git remote add origin https://github.com/davmano/AWS-SDK-APP.git
+```
+
+## 🏗️ **Infrastructure Components Created**
+
+### AWS Resources Deployed:
+- **ECR Repository**: `hello-world-ecs-app` (151972243519.dkr.ecr.us-east-1.amazonaws.com/hello-world-ecs-app)
+- **ECS Cluster**: `hello-world-cluster`
+- **ECS Service**: `hello-world-service` (2 Fargate tasks)
+- **Task Definition**: `HelloWorldEcsStackHelloWorldTaskDef77D864E7:1`
+- **Application Load Balancer**: `hello-world-alb-1768825931.us-east-1.elb.amazonaws.com`
+- **VPC**: Custom VPC with public/private subnets
+- **Security Groups**: Configured for ALB and ECS communication
+- **CloudWatch Logs**: `/ecs/hello-world-app`
+
+### Resource ARNs:
+- **ECS Service**: `arn:aws:ecs:us-east-1:151972243519:service/hello-world-cluster/hello-world-service`
+- **ECS Cluster**: `arn:aws:ecs:us-east-1:151972243519:cluster/hello-world-cluster`
+- **ECR Repository**: `arn:aws:ecr:us-east-1:151972243519:repository/hello-world-ecs-app`
+
+## 🧪 **Testing Results**
+
+### Local Testing:
+✅ Docker container builds successfully  
+✅ Application runs locally on port 3000  
+✅ Health endpoint responds correctly  
+
+### AWS Deployment Testing:
+✅ ECR repository created and image pushed  
+✅ ECS service running 2/2 healthy tasks  
+✅ Load balancer health checks passing  
+✅ Public endpoint accessible  
+✅ CDK deployment completed successfully  
+
+### Application Endpoints:
+- **Main Page**: http://hello-world-alb-1768825931.us-east-1.elb.amazonaws.com
+  - Returns: "Hello World from ECS Fargate!" HTML page
+- **Health Check**: http://hello-world-alb-1768825931.us-east-1.elb.amazonaws.com/health
+  - Returns: `{"status":"healthy","timestamp":"..."}`
+
+## 🔧 **Troubleshooting Steps Encountered**
+
+### Issue 1: CDK Deployment Stuck
+**Problem**: Initial CDK deployment got stuck because ECS service couldn't pull Docker image  
+**Root Cause**: Docker image didn't exist in ECR yet  
+**Solution**: Built and pushed Docker image to ECR first, then forced ECS service deployment  
+
+### Issue 2: ECS Tasks Failing
+**Problem**: 24 failed tasks in ECS service  
+**Root Cause**: Task definition referenced non-existent Docker image  
+**Solution**: Pushed image to ECR and forced new deployment  
+
+### Commands Used for Debugging:
+```bash
+# Check CloudFormation stack status
+aws cloudformation describe-stacks --stack-name HelloWorldEcsStack --region us-east-1
+
+# Check ECS service events
+aws ecs describe-services --cluster hello-world-cluster --services hello-world-service --region us-east-1
+
+# Check ECR repositories
+aws ecr describe-repositories --repository-names hello-world-ecs-app --region us-east-1
+```
+
+## 🔄 **CI/CD Pipeline (Azure DevOps)**
+
+The Azure DevOps pipeline configuration is ready in `azure-pipelines.yml` and includes:
+
+### Build Stage:
+- Node.js dependency installation
+- Docker image build and push to ECR
+- Automated testing
+
+### Deploy Stage:
+- CDK infrastructure deployment
+- ECS service updates
+- Deployment verification
+
+### Required Service Connections:
 - **aws-credentials**: AWS service connection with ECR and ECS permissions
 - **aws-ecr-connection**: Docker registry service connection for ECR
 
-## Application Endpoints
+## 📊 **Performance & Monitoring**
 
-- **Main Page**: `/` - Returns Hello World HTML page
-- **Health Check**: `/health` - Returns JSON health status
+### Current Configuration:
+- **ECS Service**: 2 Fargate tasks (0.25 vCPU, 0.5 GB memory each)
+- **Health Check**: 60-second grace period
+- **Load Balancer**: HTTP health checks on port 3000
+- **Logging**: CloudWatch Logs group `/ecs/hello-world-app`
 
-## Environment Variables
+### Monitoring Commands:
+```bash
+# View ECS service metrics
+aws ecs describe-services --cluster hello-world-cluster --services hello-world-service
 
-- `PORT`: Application port (default: 3000)
-- `CDK_DEFAULT_ACCOUNT`: AWS account ID for CDK
-- `CDK_DEFAULT_REGION`: AWS region for CDK (default: us-east-1)
+# Check application logs
+aws logs tail /ecs/hello-world-app --follow
 
-## Monitoring and Logs
+# Monitor load balancer health
+aws elbv2 describe-target-health --target-group-arn <target-group-arn>
+```
 
-- Application logs are sent to CloudWatch Logs group: `/ecs/hello-world-app`
-- ECS service metrics available in CloudWatch
-- Load balancer health checks monitor application health
+## 🔒 **Security Configuration**
 
-## Security
+- **Network**: ECS tasks run in private subnets
+- **Access**: Only ALB has public internet access
+- **Security Groups**: Restricted to necessary ports (80, 3000)
+- **IAM**: Least privilege access for ECS tasks and CDK deployment
+- **ECR**: Private repository with IAM-based access control
 
-- ECS tasks run in private subnets
-- Only load balancer has public access
-- Security groups restrict traffic to necessary ports
-- ECR repository uses IAM for access control
+## 🧹 **Cleanup Commands**
 
-## Cleanup
-
-To destroy all resources:
+To destroy all AWS resources:
 ```bash
 cd infrastructure
 cdk destroy
+
+# Verify cleanup
+aws ecs describe-clusters --clusters hello-world-cluster
+aws ecr describe-repositories --repository-names hello-world-ecs-app
+aws elbv2 describe-load-balancers --names hello-world-alb
 ```
 
-## Troubleshooting
+## 📝 **Next Steps**
 
-### Common Issues
-
-1. **CDK Bootstrap Error**: Ensure AWS credentials are configured and have necessary permissions
-2. **ECR Push Failed**: Verify ECR repository exists and credentials have push permissions
-3. **ECS Service Unhealthy**: Check CloudWatch logs for application errors
-4. **Load Balancer 503 Error**: Verify ECS tasks are running and healthy
-
-### Useful Commands
-
-```bash
-# Check ECS service status
-aws ecs describe-services --cluster hello-world-cluster --services hello-world-service
-
-# View application logs
-aws logs tail /ecs/hello-world-app --follow
-
-# Check ECR repositories
-aws ecr describe-repositories
-
-# View CDK stack outputs
-cdk list
-cdk diff
-```
+1. **Azure DevOps Setup**: Provide Azure credentials to complete CI/CD pipeline
+2. **Monitoring**: Set up CloudWatch dashboards and alarms
+3. **Security**: Implement HTTPS with SSL certificates
+4. **Scaling**: Configure auto-scaling based on CPU/memory metrics
+5. **Logging**: Enhanced structured logging with correlation IDs
